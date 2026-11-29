@@ -1,0 +1,41 @@
+{
+  "cohort": {
+    "eligible": 294,
+    "magnitude": "Sesar table3 g, as published; control match approximate",
+    "selected": 150,
+    "selection": "SHA256(seed+reference ID), no ZTF data used"
+  },
+  "sdss": {
+    "bytes": 245909252,
+    "fetched": "2026-11-29T13:29:54.857052+00:00",
+    "rows": 991472,
+    "sha256": "f26439526651af127199fb1285ce51df61c6f2b4600308c8b49b74fadaf4ae4c",
+    "url": "https://faculty.washington.edu/ivezic/sdss/calib82/dataV2/stripe82calibStars_v4.2.dat"
+  },
+  "table2.dat.gz": {
+    "doi": "10.1088/0004-637X/708/1/717",
+    "fetched": "2026-11-29T13:29:24.151550+00:00",
+    "rows": 483,
+    "sha256": "17dfa90d65d2c91b15b21d76f00d7067266058cc9b2885b44d366f464fcb7614",
+    "url": "https://raw.githubusercontent.com/astroML/astroML-data/main/datasets/S82_RRLyr/table2.dat.gz"
+  },
+  "table3.dat.gz": {
+    "doi": "10.1088/0004-637X/708/1/717",
+    "fetched": "2026-11-29T13:29:24.259949+00:00",
+    "rows": 483,
+    "sha256": "65581694b52731085b499539a976205e047939979e7f7695f18aa39b9eb768a0",
+    "url": "https://raw.githubusercontent.com/astroML/astroML-data/main/datasets/S82_RRLyr/table3.dat.gz"
+  },
+  "ztf_preflight": {
+    "fetched": "2026-11-29T13:29:24.030341+00:00",
+    "n": 1733,
+    "params": {
+      "BANDNAME": "g",
+      "COLLECTION": "ztf_dr24",
+      "FORMAT": "CSV",
+      "POS": "CIRCLE 298.0025 29.87147 0.0014"
+    },
+    "sha256": "98b2352a8aebbb2d5f9bc02779727ff30577bcab8f2ff454fba71a522d3e57a0",
+    "url": "https://irsa.ipac.caltech.edu/cgi-bin/ZTF/nph_light_curves"
+  }
+}

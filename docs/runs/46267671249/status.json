@@ -1,0 +1,108 @@
+{
+  "completed": 300,
+  "config": {
+    "band": "g",
+    "code_sha256": "c0a51d8c475454df29c998f6c7e8331193bda1557eb3842420c912565ea8f7af",
+    "cohort": "sesar2010-sdss42-v1",
+    "collection": "ztf_dr24",
+    "git_sha": "3d9eb24906438857b8d286856e76e34409afac18",
+    "min_amp": 0.08,
+    "min_half_power": 0.22,
+    "min_n": 80,
+    "min_power": 0.35,
+    "min_snr": 5,
+    "min_span": 60,
+    "minimum_evaluable": 100,
+    "minimum_period_recovery": 0.8,
+    "minimum_sensitivity": 0.8,
+    "minimum_specificity": 0.95,
+    "period_max": 20,
+    "period_min": 0.2,
+    "period_tolerance": 0.01,
+    "phase_coverage": 0.8,
+    "seed": 20261129,
+    "target_per_class": 150,
+    "version": "0.2.2"
+  },
+  "confusion": {
+    "fn": 2,
+    "fp": 0,
+    "tn": 25,
+    "tp": 17
+  },
+  "counts": {
+    "0": {
+      "ERROR": 94,
+      "INSUFFICIENT": 31,
+      "REJECT_SCREEN": 25,
+      "SIGNAL": 0
+    },
+    "1": {
+      "ERROR": 102,
+      "INSUFFICIENT": 29,
+      "REJECT_SCREEN": 2,
+      "SIGNAL": 17
+    }
+  },
+  "discovery": "LOCKED_PENDING_INDEPENDENT_REVIEW",
+  "end_to_end_detection": {
+    "ci95": [
+      0.06742413964756538,
+      0.1752486386655179
+    ],
+    "k": 17,
+    "n": 150,
+    "value": 0.11333333333333333
+  },
+  "finished": "2026-11-29T13:35:58.896199+00:00",
+  "label_sha256": "2b235d6c901c36dba1f7630264c9d49e063eb92898eeab2dd88b204ea243f121",
+  "negative_coverage": {
+    "ci95": [
+      0.11085733201750068,
+      0.23612432654043217
+    ],
+    "k": 25,
+    "n": 150,
+    "value": 0.16666666666666666
+  },
+  "period_recovery": {
+    "ci95": [
+      0.8049356770312616,
+      1.0
+    ],
+    "k": 17,
+    "n": 17,
+    "value": 1.0
+  },
+  "positive_coverage": {
+    "ci95": [
+      0.07801452543040348,
+      0.1907206137562692
+    ],
+    "k": 19,
+    "n": 150,
+    "value": 0.12666666666666668
+  },
+  "prediction_sha256": "b5997ed4f4ceb1855b92978182cee85d3b428543fa6e303f6da0c8d82340d0c2",
+  "sensitivity": {
+    "ci95": [
+      0.668623335543234,
+      0.9869878356282223
+    ],
+    "k": 17,
+    "n": 19,
+    "value": 0.8947368421052632
+  },
+  "specificity": {
+    "ci95": [
+      0.8628148284692875,
+      1.0
+    ],
+    "k": 25,
+    "n": 25,
+    "value": 1.0
+  },
+  "status": "NOT_PASSED",
+  "target": 300,
+  "thresholds_met": false
+}
