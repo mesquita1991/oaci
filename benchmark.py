@@ -22,10 +22,10 @@ def dump(p,x):
     p=R/p; t=p.with_suffix(".tmp");t.write_text(json.dumps(x,sort_keys=True,indent=2,allow_nan=False));t.replace(p)
 def read(p):return json.loads((R/p).read_text())
 def config():return dict(**C,code_sha256=h(__file__),git_sha=os.getenv("GITHUB_SHA"))
-def request(url,params=None):
+def request(url,params=None,method="GET"):
     for i in range(3):
         try:
-            r=requests.get(url,params=params,timeout=(15,90),headers={"User-Agent":"OACI scientific pilot/0.2.1"})
+            r=requests.request(method,url,params=params if method=="GET" else None,data=params if method=="POST" else None,timeout=(15,90),headers={"User-Agent":"OACI scientific pilot/0.2.1"})
             r.raise_for_status()
             return r.content
         except requests.RequestException as e:
@@ -52,8 +52,20 @@ def prepare():
     for lo in (15,16,17):
         q=f"""SELECT TOP 50 g.source_id,g.ra,g.dec,g.phot_g_mean_mag AS mag,r.pf AS period FROM gaiadr3.vari_rrlyrae AS r JOIN gaiadr3.gaia_source AS g ON g.source_id=r.source_id WHERE g.dec BETWEEN -1.25 AND 1.25 AND (g.ra>=310 OR g.ra<=60) AND g.phot_g_mean_mag>={lo} AND g.phot_g_mean_mag<{lo+1} AND r.best_classification IN ('RRAB','RRab','rrab') AND r.pf BETWEEN 0.2 AND 2 AND g.duplicated_source='false' ORDER BY g.random_index"""
         par=dict(REQUEST="doQuery",LANG="ADQL",FORMAT="csv",QUERY=q)
-        b=request(GAIA,par); rr=rows(b,["source_id","ra","dec","mag","period"])
-        sources[f"gaia_{lo}"]=dict(url=GAIA,params=par,sha256=save(b),fetched=now())
+        attempts=[]
+        for endpoint in (GAIA,"https://gaia.aip.de/tap/sync"):
+            try:
+                b=request(endpoint,par,"POST")
+                digest=save(b)
+                attempts.append(dict(url=endpoint,sha256=digest,fetched=now()))
+                rr=rows(b,["source_id","ra","dec","mag","period"])
+                if len(rr)!=50:raise ValueError(f"Unexpected row count {len(rr)}")
+                sources[f"gaia_{lo}"]=dict(url=endpoint,method="POST",params=par,sha256=digest,fetched=now(),attempts=attempts)
+                break
+            except Exception as e:
+                attempts.append(dict(url=endpoint,error=str(e),fetched=now()))
+                dump("gaia_attempts.json",attempts)
+        else:raise ValueError("Gaia TAP contract failed: "+str(attempts))
         if len(rr)!=50:raise ValueError(f"Gaia bin {lo}: {len(rr)}")
         refs.extend(dict(ref=x["source_id"],ra=float(x["ra"]),dec=float(x["dec"]),mag=float(x["mag"]),period=float(x["period"]),label=1,bin=lo) for x in rr)
     # Publisher documents identical column layout in v2.6 and v4.2.
