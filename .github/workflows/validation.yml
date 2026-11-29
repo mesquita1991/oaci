@@ -12,13 +12,14 @@ concurrency:
 jobs:
   prepare:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt
+      - run: python benchmark.py test
       - run: python benchmark.py prepare
       - uses: actions/upload-artifact@v4
         with:
@@ -27,11 +28,10 @@ jobs:
             validation/targets.json
             validation/commitment.json
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: reference-labels
-          path: |
-            validation/labels.json
-            validation/sources.json
+          path: validation/
   predict:
     needs: prepare
     runs-on: ubuntu-latest
@@ -53,7 +53,8 @@ jobs:
           name: predictions-evidence
           path: validation/
   score:
-    needs: predict
+    needs: [prepare,predict]
+    if: always()
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -64,18 +65,33 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt
       - uses: actions/download-artifact@v4
-        with:
-          name: predictions-evidence
-          path: validation
-      - uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           name: reference-labels
           path: validation
-      - run: python benchmark.py score
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: predictions-evidence
+          path: validation
+      - name: Evaluate or record blocked stage
         id: score
         continue-on-error: true
-      - name: Publish result without rewriting previous runs
+        env:
+          PREPARE: ${{ needs.prepare.result }}
+          PREDICT: ${{ needs.predict.result }}
+        run: |
+          if [ "$PREPARE" = success ] && [ "$PREDICT" = success ]; then
+            python benchmark.py score
+          else
+            mkdir -p validation
+            python -c 'import json,os,pathlib; p=pathlib.Path("validation/status.json"); s=json.loads(p.read_text()) if p.exists() else {}; s.update(status="BLOCKED",discovery="LOCKED",prepare=os.environ["PREPARE"],predict=os.environ["PREDICT"],completed=0); p.write_text(json.dumps(s,indent=2))'
+            exit 1
+          fi
+      - name: Archive evidence and record status
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           test -f validation/status.json
           mkdir -p docs/runs/${{ github.run_id }}
@@ -85,6 +101,10 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add docs
           git commit -m 'Record OACI validation run ${{ github.run_id }}'
-          git push
+          git pull --rebase origin main
+          git push origin HEAD:main
+          tar -czf evidence.tar.gz validation
+          sha256sum evidence.tar.gz > evidence.sha256
+          gh release create "benchmark-${{ github.run_id }}-${{ github.run_attempt }}" evidence.tar.gz evidence.sha256 --target "$GITHUB_SHA" --title "OACI benchmark ${{ github.run_id }}" --notes "Scientific evidence; failed and completed runs retained. No discovery claim."
       - if: steps.score.outcome != 'success'
         run: exit 1
