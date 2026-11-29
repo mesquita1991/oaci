@@ -1,0 +1,10 @@
+{
+  "discovery": "LOCKED",
+  "error": "Gaia TAP contract failed: [{'url': 'https://gea.esac.esa.int/tap-server/tap/sync', 'sha256': '6e16967f5ed07ee38d48b8bf5ea763a7e38b56c4aeedc3d86cf0582db0306dba', 'fetched': '2026-11-29T13:16:02.623723+00:00'}, {'url': 'https://gea.esac.esa.int/tap-server/tap/sync', 'error': \"Unexpected CSV schema: ['<!doctype html>']\", 'fetched': '2026-11-29T13:16:02.627727+00:00'}, {'url': 'https://gaia.aip.de/tap/sync', 'error': '429 Client Error: Too Many Requests for url: https://gaia.aip.de/tap/sync', 'fetched': '2026-11-29T13:18:07.395770+00:00'}]",
+  "finished": "2026-11-29T13:18:07.397066+00:00",
+  "stage": "prepare",
+  "status": "BLOCKED",
+  "prepare": "failure",
+  "predict": "skipped",
+  "completed": 0
+}
