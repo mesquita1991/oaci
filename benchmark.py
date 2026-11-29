@@ -53,13 +53,15 @@ def prepare():
         q=f"""SELECT TOP 50 g.source_id,g.ra,g.dec,g.phot_g_mean_mag AS mag,r.pf AS period FROM gaiadr3.vari_rrlyrae AS r JOIN gaiadr3.gaia_source AS g ON g.source_id=r.source_id WHERE g.dec BETWEEN -1.25 AND 1.25 AND (g.ra>=310 OR g.ra<=60) AND g.phot_g_mean_mag>={lo} AND g.phot_g_mean_mag<{lo+1} AND r.best_classification IN ('RRAB','RRab','rrab') AND r.pf BETWEEN 0.2 AND 2 AND g.duplicated_source='false' ORDER BY g.random_index"""
         par=dict(REQUEST="doQuery",LANG="ADQL",FORMAT="csv",QUERY=q)
         attempts=[]
-        for endpoint in (GAIA,"https://gaia.aip.de/tap/sync"):
+        for endpoint in ("https://gaia.ari.uni-heidelberg.de/tap/sync",GAIA,"https://gaia.aip.de/tap/sync"):
             try:
                 b=request(endpoint,par,"POST")
                 digest=save(b)
                 attempts.append(dict(url=endpoint,sha256=digest,fetched=now()))
                 rr=rows(b,["source_id","ra","dec","mag","period"])
                 if len(rr)!=50:raise ValueError(f"Unexpected row count {len(rr)}")
+                if len({x["source_id"] for x in rr})!=50:raise ValueError("Duplicate source IDs in Gaia response")
+                if any(not (lo<=float(x["mag"])<lo+1 and -1.25<=float(x["dec"])<=1.25 and (float(x["ra"])>=310 or float(x["ra"])<=60) and .2<=float(x["period"])<=2) for x in rr):raise ValueError("Gaia response outside frozen selection criteria")
                 sources[f"gaia_{lo}"]=dict(url=endpoint,method="POST",params=par,sha256=digest,fetched=now(),attempts=attempts)
                 break
             except Exception as e:
