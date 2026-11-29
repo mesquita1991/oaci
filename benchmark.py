@@ -1,4 +1,4 @@
-"""OACI 0.2.1: frozen RRab benchmark, not discovery certification."""
+"""OACI 0.2.2: frozen RRab benchmark, not discovery certification."""
 import csv, hashlib, io, json, math, os, random, sqlite3, sys, time
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -13,7 +13,7 @@ RAW=R/"raw"; RAW.mkdir(exist_ok=True)
 GAIA="https://gea.esac.esa.int/tap-server/tap/sync"
 SDSS="https://faculty.washington.edu/ivezic/sdss/calib82/dataV2/stripe82calibStars_v4.2.dat"
 ZTF="https://irsa.ipac.caltech.edu/cgi-bin/ZTF/nph_light_curves"
-C=dict(version="0.2.1",seed=20261129,per_bin=50,band="g",collection="ztf_dr24",min_n=80,min_span=60,min_power=.35,min_amp=.08,min_snr=5,min_half_power=.22,phase_coverage=.8,period_min=.2,period_max=20,period_tolerance=.01,minimum_evaluable=100,minimum_sensitivity=.8,minimum_specificity=.95,minimum_period_recovery=.8)
+C=dict(version="0.2.2",seed=20261129,cohort="sesar2010-sdss42-v1",target_per_class=150,band="g",collection="ztf_dr24",min_n=80,min_span=60,min_power=.35,min_amp=.08,min_snr=5,min_half_power=.22,phase_coverage=.8,period_min=.2,period_max=20,period_tolerance=.01,minimum_evaluable=100,minimum_sensitivity=.8,minimum_specificity=.95,minimum_period_recovery=.8)
 STATES=("SIGNAL","REJECT_SCREEN","INSUFFICIENT","ERROR")
 def now():return datetime.now(timezone.utc).isoformat()
 def sha(b):return hashlib.sha256(b).hexdigest()
@@ -25,7 +25,7 @@ def config():return dict(**C,code_sha256=h(__file__),git_sha=os.getenv("GITHUB_S
 def request(url,params=None,method="GET"):
     for i in range(3):
         try:
-            r=requests.request(method,url,params=params if method=="GET" else None,data=params if method=="POST" else None,timeout=(15,90),headers={"User-Agent":"OACI scientific pilot/0.2.1"})
+            r=requests.request(method,url,params=params if method=="GET" else None,data=params if method=="POST" else None,timeout=(15,90),headers={"User-Agent":"OACI scientific pilot/0.2.2"})
             r.raise_for_status()
             return r.content
         except requests.RequestException as e:
@@ -49,52 +49,58 @@ def prepare():
     z=request(ZTF,p); zrows=rows(z,["oid","hjd","mag","magerr","catflags","filtercode","ra","dec"])
     if not zrows:raise ValueError("ZTF preflight returned no data")
     sources["ztf_preflight"]=dict(url=ZTF,params=p,sha256=save(z),n=len(zrows),fetched=now())
-    for lo in (15,16,17):
-        q=f"""SELECT TOP 50 g.source_id,g.ra,g.dec,g.phot_g_mean_mag AS mag,r.pf AS period FROM gaiadr3.vari_rrlyrae AS r JOIN gaiadr3.gaia_source AS g ON g.source_id=r.source_id WHERE g.dec BETWEEN -1.25 AND 1.25 AND (g.ra>=310 OR g.ra<=60) AND g.phot_g_mean_mag>={lo} AND g.phot_g_mean_mag<{lo+1} AND r.best_classification IN ('RRAB','RRab','rrab') AND r.pf BETWEEN 0.2 AND 2 AND g.duplicated_source='false' ORDER BY g.random_index"""
-        par=dict(REQUEST="doQuery",LANG="ADQL",FORMAT="csv",QUERY=q)
-        attempts=[]
-        for endpoint in ("https://gaia.ari.uni-heidelberg.de/tap/sync",GAIA,"https://gaia.aip.de/tap/sync"):
-            try:
-                b=request(endpoint,par,"POST")
-                digest=save(b)
-                attempts.append(dict(url=endpoint,sha256=digest,fetched=now()))
-                rr=rows(b,["source_id","ra","dec","mag","period"])
-                if len(rr)!=50:raise ValueError(f"Unexpected row count {len(rr)}")
-                if len({x["source_id"] for x in rr})!=50:raise ValueError("Duplicate source IDs in Gaia response")
-                if any(not (lo<=float(x["mag"])<lo+1 and -1.25<=float(x["dec"])<=1.25 and (float(x["ra"])>=310 or float(x["ra"])<=60) and .2<=float(x["period"])<=2) for x in rr):raise ValueError("Gaia response outside frozen selection criteria")
-                sources[f"gaia_{lo}"]=dict(url=endpoint,method="POST",params=par,sha256=digest,fetched=now(),attempts=attempts)
-                break
-            except Exception as e:
-                attempts.append(dict(url=endpoint,error=str(e),fetched=now()))
-                dump("gaia_attempts.json",attempts)
-        else:raise ValueError("Gaia TAP contract failed: "+str(attempts))
-        if len(rr)!=50:raise ValueError(f"Gaia bin {lo}: {len(rr)}")
-        refs.extend(dict(ref=x["source_id"],ra=float(x["ra"]),dec=float(x["dec"]),mag=float(x["mag"]),period=float(x["period"]),label=1,bin=lo) for x in rr)
+    # New, separately identified cohort: published SDSS RRab reference, no Gaia TAP.
+    import gzip
+    base="https://raw.githubusercontent.com/astroML/astroML-data/main/datasets/S82_RRLyr/"
+    tables={}
+    for name in ("table2.dat.gz","table3.dat.gz"):
+        b=request(base+name)
+        if b[:2]!=b"\x1f\x8b":raise ValueError("Static source is not gzip")
+        raw=gzip.decompress(b)
+        tables[name]=[line.split() for line in raw.decode("ascii").splitlines() if line.strip() and not line.lstrip().startswith("#")]
+        if len(tables[name])!=483:raise ValueError("Unexpected Sesar row count")
+        sources[name]=dict(url=base+name,sha256=save(b),fetched=now(),rows=483,doi="10.1088/0004-637X/708/1/717")
+    meta={x[0]:x for x in tables["table3.dat.gz"]}
+    if len(meta)!=483 or len({x[0] for x in tables["table2.dat.gz"]})!=483:raise ValueError("Duplicate Sesar IDs")
+    eligible=[]
+    for fit in tables["table2.dat.gz"]:
+        if fit[1].lower() not in ("ab","rrab"):continue
+        x=meta[fit[0]]
+        ra=float(x[1])%360;dec=float(x[2]);mag=float(x[7]);period=float(fit[2])
+        if not (15<=mag<19.5 and -1.25<=dec<=1.25 and (ra>=310 or ra<=60) and .2<=period<=2):continue
+        key="Sesar2010:"+fit[0]
+        eligible.append((sha((str(C["seed"])+key).encode()),dict(ref=key,ra=ra,dec=dec,mag=mag,period=period,label=1,bin=int(mag),source_row_fit=" ".join(fit),source_row_position=" ".join(x))))
+    if len(eligible)<150:raise ValueError(f"Sesar eligible count {len(eligible)} < 150; do not change cohort retrospectively")
+    refs=[v for _,v in sorted(eligible,key=lambda a:a[0])[:150]]
+    sources["cohort"]=dict(eligible=len(eligible),selected=150,selection="SHA256(seed+reference ID), no ZTF data used",magnitude="Sesar table3 g, as published; control match approximate")
+    # Match control counts by the integer magnitude bins of the selected positives.
+    quotas={lo:sum(v["bin"]==lo for v in refs) for lo in range(15,20)}
     # Publisher documents identical column layout in v2.6 and v4.2.
     b=request(SDSS);sources["sdss"]=dict(url=SDSS,sha256=sha(b),fetched=now(),bytes=len(b))
     import gzip
     stream=gzip.GzipFile(fileobj=io.BytesIO(b)) if b[:2]==b"\x1f\x8b" else io.BytesIO(b)
-    pool={15:[],16:[],17:[]};matched=0
+    pool={lo:[] for lo,n in quotas.items() if n};matched=0
     for raw in stream:
         if not raw.startswith(b"CALIBSTARS"):continue
         a=raw.split();matched+=1
         try:
             if len(a)<37:continue
             ra,dec,mag=float(a[1]),float(a[2]),float(a[14]);lo=int(mag)
-            if lo not in pool or not(-1.25<=dec<=1.25 and (ra>=310 or ra<=60)):continue
+            if lo not in pool or not (15<=mag<19.5) or not(-1.25<=dec<=1.25 and (ra>=310 or ra<=60)):continue
             if any(int(a[i])<10 or not 0<=float(a[i+4])<=.03 or not 0<=float(a[i+5])<3 for i in (13,19,25)):continue
             key=f"SDSS:{ra:.8f}:{dec:.8f}"
             pool[lo].append((sha((str(C["seed"])+key).encode()),dict(ref=key,ra=ra,dec=dec,mag=mag,period=None,label=0,bin=lo,source_row=raw.decode().strip())))
         except (ValueError,IndexError):continue
     if matched<100000:raise ValueError("SDSS schema or truncated catalogue")
     sources["sdss"]["rows"]=matched
+    sources["sdss"]["sha256"]=save(b)
     for lo,items in pool.items():
         sel=[]
         for _,x in sorted(items,key=lambda z:z[0]):
             if any(sep(x["ra"],x["dec"],v["ra"],v["dec"])<3 for v in refs+sel):continue
             sel.append(x)
-            if len(sel)==50:break
-        if len(sel)!=50:raise ValueError(f"Insufficient controls {lo}")
+            if len(sel)==quotas[lo]:break
+        if len(sel)!=quotas[lo]:raise ValueError(f"Insufficient controls {lo}")
         refs.extend(sel)
     if len({v["ref"] for v in refs})!=300:raise ValueError("Duplicate reference")
     random.Random(C["seed"]).shuffle(refs)
