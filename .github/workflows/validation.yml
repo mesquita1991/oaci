@@ -1,4 +1,4 @@
-name: OACI 0.2.1 validation
+name: OACI 0.2.2 validation
 on:
   workflow_dispatch:
   push:
@@ -12,7 +12,7 @@ concurrency:
 jobs:
   prepare:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -21,6 +21,9 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python benchmark.py test
       - run: python benchmark.py prepare
+      - name: Record exact runtime
+        if: always()
+        run: pip freeze > validation/environment-prepare.txt
       - uses: actions/upload-artifact@v4
         with:
           name: masked-targets
@@ -47,6 +50,9 @@ jobs:
           name: masked-targets
           path: validation
       - run: python benchmark.py predict
+      - name: Record exact runtime
+        if: always()
+        run: pip freeze > validation/environment-predict.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -85,7 +91,7 @@ jobs:
             python benchmark.py score
           else
             mkdir -p validation
-            python -c 'import json,os,pathlib; p=pathlib.Path("validation/status.json"); s=json.loads(p.read_text()) if p.exists() else {}; s.update(status="BLOCKED",discovery="LOCKED",prepare=os.environ["PREPARE"],predict=os.environ["PREDICT"],completed=0); p.write_text(json.dumps(s,indent=2))'
+            python -c 'import json,os,pathlib; p=pathlib.Path("validation/status.json"); s=json.loads(p.read_text()) if p.exists() else {}; s.update(status="BLOCKED",discovery="LOCKED",prepare=os.environ["PREPARE"],predict=os.environ["PREDICT"],completed=(json.loads(pathlib.Path("validation/progress.json").read_text()).get("completed",0) if pathlib.Path("validation/progress.json").exists() else 0)); p.write_text(json.dumps(s,indent=2))'
             exit 1
           fi
       - name: Archive evidence and record status
@@ -94,11 +100,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test -f validation/status.json
-          mkdir -p docs/runs/${{ github.run_id }}
-          cp validation/*.json docs/runs/${{ github.run_id }}/
+          mkdir -p docs/runs/${{ github.run_id }}-${{ github.run_attempt }}
+          cp validation/*.json docs/runs/${{ github.run_id }}-${{ github.run_attempt }}/
           cp validation/status.json docs/status.json
           git config user.name 'oaci-validation[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          python -m pip freeze > docs/runs/${{ github.run_id }}-${{ github.run_attempt }}/environment-score.txt
           git add docs
           git commit -m 'Record OACI validation run ${{ github.run_id }}'
           git pull --rebase origin main
