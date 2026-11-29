@@ -1,0 +1,44 @@
+name: OACI operational health
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/health.yml']
+  schedule:
+    - cron: '23 10 * * *'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe public portal and archive availability
+        shell: python
+        run: |
+          import urllib.request, urllib.parse, json, csv, io, concurrent.futures, datetime
+          bases={"ESA":"https://gea.esac.esa.int/tap-server/tap/sync","ARI":"https://gaia.ari.uni-heidelberg.de/tap/sync","AIP":"https://gaia.aip.de/tap/sync"}
+          q=urllib.parse.urlencode({"REQUEST":"doQuery","LANG":"ADQL","FORMAT":"csv","QUERY":"SELECT TOP 1 source_id,pf FROM gaiadr3.vari_rrlyrae"}).encode()
+          def test(item):
+              name,url=item
+              try:
+                  req=urllib.request.Request(url,data=q,headers={"User-Agent":"OACI-health/1.0"})
+                  with urllib.request.urlopen(req,timeout=25) as r:
+                      b=r.read(65536); rows=list(csv.DictReader(io.StringIO(b.decode("utf-8-sig"))))
+                      ok=len(rows)==1 and "source_id" in rows[0] and "pf" in rows[0]
+                      return name,{"ok":ok,"http":r.status,"content_type":r.headers.get("Content-Type"),"bytes":len(b)}
+              except Exception as e: return name,{"ok":False,"error":str(e)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex: results=dict(ex.map(test,bases.items()))
+          try:
+              with urllib.request.urlopen("https://mesquita1991.github.io/oaci/",timeout=20) as r: portal={"ok":r.status==200 and b"OACI" in r.read(262144),"http":r.status}
+          except Exception as e: portal={"ok":False,"error":str(e)}
+          report={"utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),"gaia":results,"portal":portal,"discovery":"LOCKED"}
+          text=json.dumps(report,indent=2); print(text)
+          open("health.json","w").write(text)
+          if not portal["ok"] or not any(v["ok"] for v in results.values()): raise SystemExit(1)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: oaci-health
+          path: health.json
+          retention-days: 14
