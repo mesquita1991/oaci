@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "Cite the OACI software and the original astronomical data sources separately."
+title: "OACI — Observatório Astronômico Computacional Independente"
+type: software
+authors:
+  - family-names: "Pereira de Mesquita"
+    given-names: "Vinicius"
+repository-code: "https://github.com/mesquita1991/oaci"
+url: "https://mesquita1991.github.io/oaci/"
+version: "0.2.2"
+abstract: "Experimental pipeline for masked benchmark validation of periodic stellar variability. No confirmed discoveries."
+keywords:
+  - astronomy
+  - time series
+  - reproducibility
+  - variable stars
