@@ -1,0 +1,90 @@
+name: OACI 0.2.1 validation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/validation.yml','benchmark.py','requirements.txt']
+permissions:
+  contents: read
+concurrency:
+  group: oaci-validation
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python benchmark.py prepare
+      - uses: actions/upload-artifact@v4
+        with:
+          name: masked-targets
+          path: |
+            validation/targets.json
+            validation/commitment.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reference-labels
+          path: |
+            validation/labels.json
+            validation/sources.json
+  predict:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: masked-targets
+          path: validation
+      - run: python benchmark.py predict
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: predictions-evidence
+          path: validation/
+  score:
+    needs: predict
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: predictions-evidence
+          path: validation
+      - uses: actions/download-artifact@v4
+        with:
+          name: reference-labels
+          path: validation
+      - run: python benchmark.py score
+        id: score
+        continue-on-error: true
+      - name: Publish result without rewriting previous runs
+        if: always()
+        run: |
+          test -f validation/status.json
+          mkdir -p docs/runs/${{ github.run_id }}
+          cp validation/*.json docs/runs/${{ github.run_id }}/
+          cp validation/status.json docs/status.json
+          git config user.name 'oaci-validation[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs
+          git commit -m 'Record OACI validation run ${{ github.run_id }}'
+          git push
+      - if: steps.score.outcome != 'success'
+        run: exit 1
